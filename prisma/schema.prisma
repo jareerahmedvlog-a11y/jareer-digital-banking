@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum AccountKind {
+  CURRENT
+  WALLET
+
+  @@map("account_kind")
+}
+
+enum TxType {
+  SEND
+  RECEIVE
+  WALLET
+
+  @@map("tx_type")
+}
+
+enum TxStatus {
+  SUCCESS
+  FAILED
+
+  @@map("tx_status")
+}
+
+enum NotificationKind {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+
+  @@map("notification_kind")
+}
+
+model User {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String    @unique
+  fullName        String    @map("full_name")
+  passwordHash    String    @map("password_hash")
+  role            Role      @default(CUSTOMER)
+  phone           String    @unique
+  city            String    @default("Karachi")
+  loginAlerts     Boolean   @default(true) @map("login_alerts")
+  activeAccountId String?   @map("active_account_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  lastLoginAt     DateTime? @map("last_login_at")
+
+  accounts      Account[]
+  contacts      Contact[]
+  notifications Notification[]
+  sessions      Session[]
+  auditLogs     AuditLog[]
+  transactions  Transaction[]
+
+  @@map("users")
+}
+
+model Account {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind         AccountKind
+  name         String
+  number       String      @unique
+  balancePaisa BigInt      @default(0) @map("balance_paisa")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  transactions Transaction[]
+
+  @@unique([userId, kind])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Contact {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  label     String   @default("Personal")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, phone])
+  @@index([userId])
+  @@map("contacts")
+}
+
+model Transaction {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicId          String   @unique @map("public_id")
+  userId            String   @map("user_id") @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId         String   @map("account_id") @db.Uuid
+  account           Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type              TxType
+  status            TxStatus
+  amountPaisa       BigInt   @map("amount_paisa")
+  balanceAfterPaisa BigInt?  @map("balance_after_paisa")
+  counterpartyName  String   @map("counterparty_name")
+  counterpartyPhone String   @map("counterparty_phone")
+  note              String   @default("")
+  failureReason     String   @default("") @map("failure_reason")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([accountId])
+  @@map("transactions")
+}
+
+model Notification {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  kind      NotificationKind @default(INFO)
+  href      String           @default("")
+  readAt    DateTime?        @map("read_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model Session {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  userAgent  String    @default("") @map("user_agent")
+  ip         String    @default("")
+  expiresAt  DateTime  @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  detail    String   @default("")
+  ip        String   @default("")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
